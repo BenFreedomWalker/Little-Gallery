@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.benfreedomwalker.littlegallery">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.benfreedomwalker.littlegallery" android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <application android:versionCode="1" android:versionName="1.0" android:allowBackup="false" android:label="Little Gallery" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:allowBackup="false" android:label="Little Gallery" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".ImageViewerActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
