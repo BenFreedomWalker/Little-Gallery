@@ -13,7 +13,7 @@ Requires Java 17+, Android SDK Platform 35, and Build Tools 35.0.0.
 Set `ANDROID_HOME` to your SDK (normally `$HOME/android-sdk`) and run:
 
 ```bash
-./build.sh
+bash build.sh
 ```
 
 Output: `build/LittleGallery.apk`.
