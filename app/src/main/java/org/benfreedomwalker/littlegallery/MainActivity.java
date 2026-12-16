@@ -64,12 +64,12 @@ public final class MainActivity extends Activity {
             startActivity(intent);
         });
         setContentView(root);
-        refresh();
+        refresh(true);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (grid != null) refresh();
+        if (grid != null) refresh(false);
     }
 
     private int dp(int value) {
@@ -86,12 +86,13 @@ public final class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void refresh() {
+    private void refresh(boolean requestIfMissing) {
         if (!hasPhotoAccess()) {
             photos.clear();
             adapter.notifyDataSetChanged();
             message.setText("Allow photo access to view your pictures.");
             message.setVisibility(View.VISIBLE);
+            if (!requestIfMissing) return;
             if (Build.VERSION.SDK_INT >= 34) {
                 requestPermissions(new String[] { Manifest.permission.READ_MEDIA_IMAGES,
                     Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED }, REQUEST_MEDIA);
@@ -121,7 +122,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_MEDIA) refresh();
+        if (requestCode == REQUEST_MEDIA) refresh(false);
     }
 
     private final class PhotoAdapter extends BaseAdapter {
