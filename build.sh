@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SDK="$HOME/android-sdk"
-if [[ -n "$ANDROID_HOME" ]]; then SDK="$ANDROID_HOME"; fi
-if [[ -n "$ANDROID_SDK_ROOT" ]]; then SDK="$ANDROID_SDK_ROOT"; fi
+if [[ -v ANDROID_HOME ]]; then SDK="$ANDROID_HOME"; fi
+if [[ -v ANDROID_SDK_ROOT ]]; then SDK="$ANDROID_SDK_ROOT"; fi
 
 PLATFORM="$SDK/platforms/android-35/android.jar"
 TOOLS="$SDK/build-tools/35.0.0"
@@ -16,7 +16,7 @@ APKSIGNER="$TOOLS/apksigner"
 for tool in "$PLATFORM" "$AAPT2" "$D8" "$ZIPALIGN" "$APKSIGNER"; do
     if [[ ! -f "$tool" ]]; then echo "Missing required Android tool: $tool" >&2; exit 1; fi
 done
-for tool in javac java keytool; do
+for tool in javac java jar keytool; do
     if ! command -v "$tool" >/dev/null 2>&1; then echo "Missing required tool: $tool" >&2; exit 1; fi
 done
 
@@ -36,7 +36,8 @@ find "$ROOT/app/src/main/java" -name '*.java' -print0 |
     xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d "$CLASSES"
 
 echo "[3/5] Converting to DEX..."
-"$D8" --min-api 23 --lib "$PLATFORM" --output "$DEX" "$CLASSES"
+jar --create --file "$BUILD/classes.jar" -C "$CLASSES" .
+"$D8" --min-api 23 --lib "$PLATFORM" --output "$DEX" "$BUILD/classes.jar"
 
 echo "[4/5] Packaging and aligning..."
 cp "$BUILD/base.apk" "$BUILD/unsigned.apk"
