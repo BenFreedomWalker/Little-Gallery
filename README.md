@@ -2,8 +2,11 @@
 
 A tiny, offline Android photo gallery.
 
-- Browse photos available to the app on the device.
-- Compact thumbnail grid; tap a photo to view it.
+- Lazy asynchronous thumbnail loading with a small in-memory cache.
+- Browse photos or albums.
+- Open photos full-screen.
+- Select multiple photos and share them with Android's share sheet.
+- Delete selected photos through Android's system confirmation (Android 11+).
 - Android framework APIs only: no AndroidX or third-party libraries.
 - No network permission, accounts, analytics, Gradle, Android Studio, or NDK.
 
@@ -18,11 +21,9 @@ bash build.sh
 
 Output: `build/LittleGallery.apk`.
 
-The script directly invokes AAPT2, javac, D8, zipalign, and apksigner.
-
 ## Permissions
 
-The app requests photo access using the platform permissions appropriate to the Android version. Android 14+ can grant access to selected photos only. Images stay on the device and are never uploaded.
+The app requests photo access using platform permissions appropriate to the Android version. Android 14+ can grant access to selected photos only. Images stay on the device and are never uploaded.
 
 ## Install
 
@@ -30,4 +31,4 @@ The app requests photo access using the platform permissions appropriate to the 
 adb install -r build/LittleGallery.apk
 ```
 
-The generated keystore is a local development key. Keep `build/debug.keystore` if you want to install future builds as updates over this build. Do not use this key for a public release.
+Keep `build/debug.keystore` to install future builds as updates.
