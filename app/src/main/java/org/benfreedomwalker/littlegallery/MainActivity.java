@@ -2,51 +2,128 @@ package org.benfreedomwalker.littlegallery;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.BaseAdapter;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_MEDIA = 1;
-    private final ArrayList<Uri> photos = new ArrayList<>();
+    private static final int REQUEST_DELETE = 2;
+    private static final int REQUEST_WRITE = 3;
+
+    private static final class Photo {
+        final Uri uri;
+        final long bucketId;
+        final String bucketName;
+        Photo(Uri uri, long bucketId, String bucketName) {
+            this.uri = uri; this.bucketId = bucketId; this.bucketName = bucketName;
+        }
+    }
+    private static final class Album {
+        final long id;
+        final String name;
+        final Uri cover;
+        int count;
+        Album(long id, String name, Uri cover) {
+            this.id = id; this.name = name; this.cover = cover; this.count = 1;
+        }
+    }
+
+    private final ArrayList<Photo> photos = new ArrayList<>();
+    private final ArrayList<Album> albums = new ArrayList<>();
+    private final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
+    private final ExecutorService thumbnails = Executors.newFixedThreadPool(2);
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(24) {
+        @Override protected int sizeOf(String key, Bitmap value) {
+            return value.getByteCount() / 1024;
+        }
+    };
+
+    private LinearLayout root, toolbar;
     private GridView grid;
-    private TextView message;
+    private TextView title, message, modeButton, selectButton, shareButton, deleteButton, cancelButton;
     private PhotoAdapter adapter;
+    private boolean albumMode, selectionMode;
+    private long activeAlbum = Long.MIN_VALUE;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = new LinearLayout(this);
+        getWindow().setStatusBarColor(0xff171717);
+        getWindow().setNavigationBarColor(0xff171717);
+
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff171717);
+        root.setSystemUiVisibility(0);
 
-        TextView title = new TextView(this);
+        title = new TextView(this);
         title.setText("Little Gallery");
         title.setTextColor(0xffffffff);
         title.setTextSize(20);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(16), dp(12), dp(16), dp(12));
+        title.setPadding(dp(16), dp(8), dp(16), dp(8));
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(dp(8), dp(2), dp(8), dp(2));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        modeButton = action("Albums");
+        selectButton = action("Select");
+        shareButton = action("Share");
+        deleteButton = action("Delete");
+        cancelButton = action("Cancel");
+        modeButton.setOnClickListener(v -> {
+            if (selectionMode) leaveSelection();
+            if (activeAlbum != Long.MIN_VALUE) activeAlbum = Long.MIN_VALUE;
+            else albumMode = !albumMode;
+            updateToolbar();
+            adapter.notifyDataSetChanged();
+        });
+        selectButton.setOnClickListener(v -> {
+            if (albumMode && activeAlbum == Long.MIN_VALUE) return;
+            selectionMode = true;
+            selected.clear();
+            updateToolbar();
+            adapter.notifyDataSetChanged();
+        });
+        cancelButton.setOnClickListener(v -> leaveSelection());
+        shareButton.setOnClickListener(v -> shareSelected());
+        deleteButton.setOnClickListener(v -> deleteSelected());
 
         message = new TextView(this);
         message.setTextColor(0xffdddddd);
         message.setTextSize(15);
         message.setGravity(Gravity.CENTER);
         message.setPadding(dp(24), dp(24), dp(24), dp(24));
-        root.addView(message, new LinearLayout.LayoutParams(-1, dp(100)));
+        root.addView(message, new LinearLayout.LayoutParams(-1, dp(88)));
 
         grid = new GridView(this);
         grid.setNumColumns(GridView.AUTO_FIT);
@@ -55,21 +132,105 @@ public final class MainActivity extends Activity {
         grid.setHorizontalSpacing(dp(2));
         grid.setVerticalSpacing(dp(2));
         grid.setPadding(dp(2), dp(2), dp(2), dp(2));
+        grid.setClipToPadding(true);
         adapter = new PhotoAdapter();
         grid.setAdapter(adapter);
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
         grid.setOnItemClickListener((parent, view, position, id) -> {
-            Intent intent = new Intent(this, ImageViewerActivity.class);
-            intent.setData(photos.get(position));
-            startActivity(intent);
+            if (albumMode && activeAlbum == Long.MIN_VALUE) {
+                activeAlbum = albums.get(position).id;
+                title.setText(albums.get(position).name);
+                updateToolbar();
+                adapter.notifyDataSetChanged();
+            } else {
+                Photo photo = visiblePhotos().get(position);
+                if (selectionMode) {
+                    if (!selected.add(photo.uri)) selected.remove(photo.uri);
+                    updateToolbar();
+                    adapter.notifyDataSetChanged();
+                } else {
+                    Intent intent = new Intent(this, ImageViewerActivity.class);
+                    intent.setData(photo.uri);
+                    startActivity(intent);
+                }
+            }
         });
+        grid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (albumMode && activeAlbum == Long.MIN_VALUE) return true;
+            if (!selectionMode) selectionMode = true;
+            Uri uri = visiblePhotos().get(position).uri;
+            if (!selected.add(uri)) selected.remove(uri);
+            updateToolbar();
+            adapter.notifyDataSetChanged();
+            return true;
+        });
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                v.setPadding(0, bars.top, 0, bars.bottom);
+                return insets;
+            });
+        } else {
+            root.setFitsSystemWindows(true);
+        }
         setContentView(root);
+        updateToolbar();
         refresh(true);
+    }
+
+    private TextView action(String label) {
+        TextView view = new TextView(this);
+        view.setText(label);
+        view.setTextColor(0xffffffff);
+        view.setTextSize(14);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(9), dp(8), dp(9), dp(8));
+        toolbar.addView(view, new LinearLayout.LayoutParams(0, -1, 1));
+        return view;
+    }
+
+    private void updateToolbar() {
+        toolbar.removeAllViews();
+        if (selectionMode) {
+            title.setText(selected.size() + " selected");
+            addAction(cancelButton); addAction(shareButton); addAction(deleteButton);
+        } else {
+            title.setText(activeAlbum != Long.MIN_VALUE ? albumName(activeAlbum) : "Little Gallery");
+            addAction(modeButton);
+            if (!albumMode || activeAlbum != Long.MIN_VALUE) addAction(selectButton);
+        }
+        modeButton.setText(albumMode ? "Photos" : "Albums");
+        message.setVisibility((albumMode && activeAlbum == Long.MIN_VALUE ? albums.isEmpty()
+                : visiblePhotos().isEmpty()) ? View.VISIBLE : View.GONE);
+        message.setText(albumMode && activeAlbum == Long.MIN_VALUE ? "No albums found." : "No photos found.");
+    }
+
+    private void addAction(TextView view) {
+        toolbar.addView(view, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    private String albumName(long id) {
+        for (Album album : albums) if (album.id == id) return album.name;
+        return "Album";
+    }
+
+    private void leaveSelection() {
+        selectionMode = false;
+        selected.clear();
+        updateToolbar();
+        adapter.notifyDataSetChanged();
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (grid != null) refresh(false);
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        thumbnails.shutdownNow();
     }
 
     private int dp(int value) {
@@ -88,36 +249,94 @@ public final class MainActivity extends Activity {
 
     private void refresh(boolean requestIfMissing) {
         if (!hasPhotoAccess()) {
-            photos.clear();
+            photos.clear(); albums.clear(); cache.evictAll();
             adapter.notifyDataSetChanged();
             message.setText("Allow photo access to view your pictures.");
             message.setVisibility(View.VISIBLE);
-            if (!requestIfMissing) return;
-            if (Build.VERSION.SDK_INT >= 34) {
-                requestPermissions(new String[] { Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED }, REQUEST_MEDIA);
-            } else if (Build.VERSION.SDK_INT >= 33) {
-                requestPermissions(new String[] { Manifest.permission.READ_MEDIA_IMAGES }, REQUEST_MEDIA);
-            } else {
-                requestPermissions(new String[] { Manifest.permission.READ_EXTERNAL_STORAGE }, REQUEST_MEDIA);
+            if (requestIfMissing) {
+                if (Build.VERSION.SDK_INT >= 34) requestPermissions(new String[] {
+                    Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED }, REQUEST_MEDIA);
+                else if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {
+                    Manifest.permission.READ_MEDIA_IMAGES }, REQUEST_MEDIA);
+                else requestPermissions(new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE }, REQUEST_MEDIA);
             }
             return;
         }
-
         photos.clear();
+        albums.clear();
+        LinkedHashMap<Long, Album> grouped = new LinkedHashMap<>();
         Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        try (Cursor cursor = getContentResolver().query(collection,
-                new String[] { MediaStore.Images.Media._ID }, null, null,
+        String[] columns = { MediaStore.Images.Media._ID, MediaStore.Images.Media.BUCKET_ID,
+                MediaStore.Images.Media.BUCKET_DISPLAY_NAME };
+        try (Cursor cursor = getContentResolver().query(collection, columns, null, null,
                 MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-            if (cursor != null) {
-                int idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
-                while (cursor.moveToNext())
-                    photos.add(ContentUris.withAppendedId(collection, cursor.getLong(idColumn)));
+            if (cursor != null) while (cursor.moveToNext()) {
+                long id = cursor.getLong(0);
+                long bucket = cursor.getLong(1);
+                String name = cursor.getString(2);
+                Uri uri = ContentUris.withAppendedId(collection, id);
+                photos.add(new Photo(uri, bucket, name == null ? "Unknown" : name));
+                Album album = grouped.get(bucket);
+                if (album == null) grouped.put(bucket, new Album(bucket, name == null ? "Unknown" : name, uri));
+                else album.count++;
             }
         } catch (Exception ignored) { }
+        albums.addAll(grouped.values());
+        cache.evictAll();
         adapter.notifyDataSetChanged();
-        message.setText(photos.isEmpty() ? "No photos found." : "");
-        message.setVisibility(photos.isEmpty() ? View.VISIBLE : View.GONE);
+        updateToolbar();
+    }
+
+    private ArrayList<Photo> visiblePhotos() {
+        if (!albumMode || activeAlbum == Long.MIN_VALUE) return photos;
+        ArrayList<Photo> result = new ArrayList<>();
+        for (Photo photo : photos) if (photo.bucketId == activeAlbum) result.add(photo);
+        return result;
+    }
+
+    private void shareSelected() {
+        if (selected.isEmpty()) return;
+        ArrayList<Uri> items = new ArrayList<>(selected);
+        Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+        send.setType("image/*");
+        send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, items);
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(send, "Share photos"));
+    }
+
+    private void deleteSelected() {
+        if (selected.isEmpty()) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                PendingIntent request = MediaStore.createDeleteRequest(getContentResolver(), new ArrayList<>(selected));
+                startIntentSenderForResult(request.getIntentSender(), REQUEST_DELETE, null, 0, 0, 0);
+            } catch (Exception e) {
+                Toast.makeText(this, "Unable to request deletion.", Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            new android.app.AlertDialog.Builder(this)
+                .setMessage("Delete " + selected.size() + " selected photo(s)?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    int removed = 0;
+                    for (Uri uri : new ArrayList<>(selected)) {
+                        try { if (getContentResolver().delete(uri, null, null) > 0) removed++; }
+                        catch (SecurityException ignored) { }
+                    }
+                    Toast.makeText(this, removed + " photo(s) deleted.", Toast.LENGTH_SHORT).show();
+                    leaveSelection();
+                    refresh(false);
+                }).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_DELETE) {
+            leaveSelection();
+            refresh(false);
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
@@ -126,31 +345,72 @@ public final class MainActivity extends Activity {
     }
 
     private final class PhotoAdapter extends BaseAdapter {
-        @Override public int getCount() { return photos.size(); }
-        @Override public Object getItem(int position) { return photos.get(position); }
+        @Override public int getCount() {
+            return albumMode && activeAlbum == Long.MIN_VALUE ? albums.size() : visiblePhotos().size();
+        }
+        @Override public Object getItem(int position) {
+            return albumMode && activeAlbum == Long.MIN_VALUE ? albums.get(position) : visiblePhotos().get(position);
+        }
         @Override public long getItemId(int position) { return position; }
 
         @Override public View getView(int position, View recycled, ViewGroup parent) {
-            ImageView image = recycled instanceof ImageView ? (ImageView)recycled : new ImageView(MainActivity.this);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackgroundColor(0xff292929);
-            image.setLayoutParams(new GridView.LayoutParams(-1, dp(112)));
-            image.setImageDrawable(null);
-            try {
-                android.graphics.Bitmap thumbnail;
-                if (Build.VERSION.SDK_INT >= 29) {
-                    thumbnail = getContentResolver().loadThumbnail(photos.get(position),
-                        new android.util.Size(dp(112), dp(112)), null);
-                } else {
-                    thumbnail = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(),
-                        ContentUris.parseId(photos.get(position)),
-                        MediaStore.Images.Thumbnails.MINI_KIND, null);
-                }
-                image.setImageBitmap(thumbnail);
-            } catch (Exception ignored) {
-                image.setImageResource(android.R.drawable.ic_menu_gallery);
+            LinearLayout cell = recycled instanceof LinearLayout ? (LinearLayout)recycled : new LinearLayout(MainActivity.this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            ImageView image;
+            TextView caption;
+            if (cell.getChildCount() == 0) {
+                image = new ImageView(MainActivity.this);
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                image.setBackgroundColor(0xff292929);
+                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(112)));
+                caption = new TextView(MainActivity.this);
+                caption.setTextColor(0xffeeeeee);
+                caption.setTextSize(11);
+                caption.setMaxLines(1);
+                caption.setGravity(Gravity.CENTER_VERTICAL);
+                caption.setPadding(dp(4), 0, dp(4), 0);
+                cell.addView(caption, new LinearLayout.LayoutParams(-1, dp(26)));
             }
-            return image;
+            image = (ImageView)cell.getChildAt(0);
+            caption = (TextView)cell.getChildAt(1);
+            Uri uri;
+            String key;
+            if (albumMode && activeAlbum == Long.MIN_VALUE) {
+                Album album = albums.get(position);
+                uri = album.cover; key = uri.toString();
+                caption.setText(album.name + " (" + album.count + ")");
+            } else {
+                Photo photo = visiblePhotos().get(position);
+                uri = photo.uri; key = uri.toString();
+                caption.setText(selectionMode && selected.contains(uri) ? "✓ Selected" : "");
+            }
+            image.setTag(key);
+            image.setImageResource(android.R.drawable.ic_menu_gallery);
+            if (selectionMode && selected.contains(uri)) cell.setBackgroundColor(0xff405d7a);
+            else cell.setBackgroundColor(0xff171717);
+            Bitmap cached = cache.get(key);
+            if (cached != null) image.setImageBitmap(cached);
+            else {
+                final ImageView target = image;
+                thumbnails.execute(() -> {
+                    Bitmap bitmap = null;
+                    try {
+                        if (Build.VERSION.SDK_INT >= 29)
+                            bitmap = getContentResolver().loadThumbnail(uri, new android.util.Size(dp(160), dp(160)), null);
+                        else
+                            bitmap = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(),
+                                ContentUris.parseId(uri), MediaStore.Images.Thumbnails.MINI_KIND, null);
+                    } catch (Exception ignored) { }
+                    if (bitmap != null) {
+                        cache.put(key, bitmap);
+                        Bitmap ready = bitmap;
+                        main.post(() -> {
+                            if (key.equals(target.getTag())) target.setImageBitmap(ready);
+                        });
+                    }
+                });
+            }
+            return cell;
         }
     }
 }
