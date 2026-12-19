@@ -71,6 +71,8 @@ public final class MainActivity extends Activity {
     private TextView title, message, modeButton, settingsButton, shareButton, deleteButton, cancelButton;
     private PhotoAdapter adapter;
     private boolean albumMode, selectionMode;
+    private boolean restoreViewportOnResume;
+    private int savedFirstVisible, savedFirstTop;
     private long activeAlbum = Long.MIN_VALUE;
 
     @Override public void onCreate(Bundle state) {
@@ -153,6 +155,8 @@ public final class MainActivity extends Activity {
                     for (Photo item : visiblePhotos()) viewerUris.add(item.uri);
                     intent.putParcelableArrayListExtra("photos", viewerUris);
                     intent.putExtra("position", position);
+                    saveGalleryViewport();
+                    restoreViewportOnResume = true;
                     startActivity(intent);
                 }
             }
@@ -183,11 +187,11 @@ public final class MainActivity extends Activity {
         updateToolbar();
         refresh(true);
         android.content.SharedPreferences viewport = getSharedPreferences("gallery_viewport", MODE_PRIVATE);
-        final int savedPosition = viewport.getInt("first_visible", 0);
-        final int savedTop = viewport.getInt("first_top", 0);
+        savedFirstVisible = viewport.getInt("first_visible", 0);
+        savedFirstTop = viewport.getInt("first_top", 0);
         grid.post(() -> {
             if (adapter != null && adapter.getCount() > 0) {
-                grid.setSelectionFromTop(Math.min(savedPosition, adapter.getCount() - 1), savedTop);
+                grid.setSelectionFromTop(Math.min(savedFirstVisible, adapter.getCount() - 1), savedFirstTop);
             }
         });
     }
@@ -268,14 +272,32 @@ public final class MainActivity extends Activity {
         image.setAlpha(isSelected ? 0.58f : 1.0f);
     }
 
+    private void saveGalleryViewport() {
+        if (grid == null || grid.getChildCount() == 0) return;
+        savedFirstVisible = grid.getFirstVisiblePosition();
+        View firstChild = grid.getChildAt(0);
+        savedFirstTop = firstChild == null ? 0 : firstChild.getTop();
+        getSharedPreferences("gallery_viewport", MODE_PRIVATE).edit()
+            .putInt("first_visible", savedFirstVisible)
+            .putInt("first_top", savedFirstTop)
+            .apply();
+    }
+
     @Override protected void onPause() {
-        if (grid != null && grid.getChildCount() > 0) {
-            getSharedPreferences("gallery_viewport", MODE_PRIVATE).edit()
-                .putInt("first_visible", grid.getFirstVisiblePosition())
-                .putInt("first_top", grid.getChildAt(0).getTop())
-                .apply();
-        }
+        saveGalleryViewport();
         super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!restoreViewportOnResume || grid == null) return;
+        restoreViewportOnResume = false;
+        grid.post(() -> {
+            if (grid != null && adapter != null && adapter.getCount() > 0) {
+                int position = Math.min(savedFirstVisible, adapter.getCount() - 1);
+                grid.setSelectionFromTop(position, savedFirstTop);
+            }
+        });
     }
 
     @Override protected void onDestroy() {
