@@ -1,46 +1,193 @@
 package org.benfreedomwalker.littlegallery;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class ImageViewerActivity extends Activity {
+    private final ExecutorService loader = Executors.newSingleThreadExecutor();
+    private ArrayList<Uri> photos;
+    private int position;
+    private ZoomImage image;
+    private TextView counter;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Uri uri = getIntent().getData();
-        if (uri == null) { finish(); return; }
+        getWindow().setStatusBarColor(0xff000000);
+        getWindow().setNavigationBarColor(0xff000000);
+        photos = getIntent().getParcelableArrayListExtra("photos");
+        position = getIntent().getIntExtra("position", 0);
+        if (photos == null || photos.isEmpty()) { finish(); return; }
 
-        ImageView image = new ImageView(this);
-        image.setBackgroundColor(0xff000000);
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        image.setContentDescription("Selected photo");
-        try {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                BitmapFactory.decodeStream(input, null, bounds);
-            }
-            int sample = 1;
-            while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2;
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = sample;
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                image.setImageBitmap(BitmapFactory.decodeStream(input, null, options));
-            }
-        } catch (Exception ignored) {
-            TextView error = new TextView(this);
-            error.setText("Unable to open this photo.");
-            error.setTextColor(0xffffffff);
-            error.setGravity(Gravity.CENTER);
-            setContentView(error);
-            return;
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xff000000);
+        image = new ZoomImage(this);
+        root.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        counter = new TextView(this);
+        counter.setTextColor(0xffffffff);
+        counter.setTextSize(14);
+        counter.setGravity(Gravity.CENTER);
+        counter.setPadding(16, 8, 16, 8);
+        counter.setBackgroundColor(0x66000000);
+        FrameLayout.LayoutParams label = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        label.topMargin = dp(18);
+        root.addView(counter, label);
+        image.setSwipeListener(delta -> show(position + delta));
+        setContentView(root);
+        show(position);
+    }
+
+    private int dp(int value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void show(int next) {
+        if (next < 0 || next >= photos.size()) return;
+        position = next;
+        counter.setText((position + 1) + " / " + photos.size());
+        image.setImageBitmap(null);
+        final Uri uri = photos.get(position);
+        loader.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    BitmapFactory.decodeStream(input, null, bounds);
+                }
+                int sample = 1;
+                while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2;
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = sample;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    bitmap = BitmapFactory.decodeStream(input, null, options);
+                }
+            } catch (Exception ignored) { }
+            final Bitmap result = bitmap;
+            runOnUiThread(() -> {
+                if (!isFinishing() && photos.get(position).equals(uri)) {
+                    if (result != null) image.setImageBitmap(result);
+                    else counter.setText("Unable to open photo");
+                }
+            });
+        });
+    }
+
+    @Override protected void onDestroy() {
+        loader.shutdownNow();
+        super.onDestroy();
+    }
+
+    private interface SwipeListener { void onSwipe(int delta); }
+
+    private static final class ZoomImage extends ImageView {
+        private final Matrix matrix = new Matrix();
+        private final ScaleGestureDetector scaleDetector;
+        private final android.view.GestureDetector gestureDetector;
+        private SwipeListener swipeListener;
+        private float scale = 1f, lastX, lastY, downX, downY;
+        private boolean moved;
+
+        ZoomImage(Activity activity) {
+            super(activity);
+            setBackgroundColor(0xff000000);
+            setScaleType(ScaleType.MATRIX);
+            scaleDetector = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector detector) {
+                    float next = Math.max(1f, Math.min(5f, scale * detector.getScaleFactor()));
+                    float factor = next / scale;
+                    matrix.postScale(factor, factor, detector.getFocusX(), detector.getFocusY());
+                    scale = next;
+                    setImageMatrix(matrix);
+                    return true;
+                }
+            });
+            gestureDetector = new android.view.GestureDetector(activity, new android.view.GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDoubleTap(MotionEvent event) {
+                    if (scale > 1.1f) reset();
+                    else {
+                        float factor = 2.5f;
+                        matrix.postScale(factor, factor, event.getX(), event.getY());
+                        scale = factor;
+                        setImageMatrix(matrix);
+                    }
+                    return true;
+                }
+            });
         }
-        image.setOnClickListener(v -> finish());
-        setContentView(image);
+
+        void setSwipeListener(SwipeListener listener) { swipeListener = listener; }
+
+        @Override public void setImageBitmap(Bitmap bitmap) {
+            super.setImageBitmap(bitmap);
+            reset();
+            post(this::fit);
+        }
+
+        private void fit() {
+            Bitmap bitmap = getDrawable() == null ? null : ((android.graphics.drawable.BitmapDrawable)getDrawable()).getBitmap();
+            if (bitmap == null || getWidth() == 0 || getHeight() == 0) return;
+            float factor = Math.min((float)getWidth() / bitmap.getWidth(), (float)getHeight() / bitmap.getHeight());
+            float x = (getWidth() - bitmap.getWidth() * factor) / 2f;
+            float y = (getHeight() - bitmap.getHeight() * factor) / 2f;
+            matrix.reset();
+            matrix.setScale(factor, factor);
+            matrix.postTranslate(x, y);
+            scale = 1f;
+            setImageMatrix(matrix);
+        }
+
+        private void reset() { scale = 1f; matrix.reset(); setImageMatrix(matrix); }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            gestureDetector.onTouchEvent(event);
+            scaleDetector.onTouchEvent(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                downX = lastX = event.getX();
+                downY = lastY = event.getY();
+                moved = false;
+                return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - lastX, dy = event.getY() - lastY;
+                if (scale > 1.01f && event.getPointerCount() == 1) {
+                    matrix.postTranslate(dx, dy);
+                    setImageMatrix(matrix);
+                    moved = true;
+                } else if (Math.abs(event.getX() - downX) > 12 || Math.abs(event.getY() - downY) > 12) moved = true;
+                lastX = event.getX();
+                lastY = event.getY();
+                return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - downX;
+                if (scale <= 1.05f && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(event.getY() - downY) * 1.2f && swipeListener != null)
+                    swipeListener.onSwipe(dx < 0 ? 1 : -1);
+                performClick();
+                return true;
+            }
+            return true;
+        }
+
+        @Override public boolean performClick() { super.performClick(); return true; }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            post(this::fit);
+        }
     }
 }
