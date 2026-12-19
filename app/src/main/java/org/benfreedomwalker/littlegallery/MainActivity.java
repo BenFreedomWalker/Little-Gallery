@@ -260,10 +260,8 @@ public final class MainActivity extends Activity {
         image.setAlpha(isSelected ? 0.58f : 1.0f);
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (grid != null) refresh(false);
-    }
+    // Do not reload MediaStore when returning from the viewer; keep the GridView's
+    // existing adapter and scroll position intact.
 
     @Override protected void onDestroy() {
         super.onDestroy();
