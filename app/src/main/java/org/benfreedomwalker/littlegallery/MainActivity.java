@@ -210,7 +210,9 @@ public final class MainActivity extends Activity {
             } else addAction(modeButton);
             addAction(settingsButton);
         }
+        // Grid always means all pictures; folders always means grouped folders.
         modeButton.setText(albumMode ? "▦" : "▤");
+        modeButton.setContentDescription(albumMode ? "Switch to all pictures" : "Switch to grouped folders");
         message.setVisibility((albumMode && activeAlbum == Long.MIN_VALUE ? albums.isEmpty()
                 : visiblePhotos().isEmpty()) ? View.VISIBLE : View.GONE);
         message.setText(albumMode && activeAlbum == Long.MIN_VALUE ? "No albums found." : "No photos found.");
