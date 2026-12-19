@@ -76,24 +76,12 @@ public final class ImageViewerActivity extends Activity {
         if (image == null || image.getWidth() == 0 || Math.abs(dx) < 1) return;
         currentDragX = dx;
 
-        // Keep the current neighbour while the finger jitters around the centre.
-        // Only switch sides after the drag clearly crosses a small dead zone.
-        final float directionDeadZone = dp(24);
-        int requestedDirection = dx < 0 ? 1 : -1;
+        // Lock the neighbour for the entire gesture. Reversing the finger
+        // movement should pull the same pair of images back, not swap neighbours.
         if (dragDirection == 0) {
             if (Math.abs(dx) < dp(12)) return;
-            dragDirection = requestedDirection;
-        } else if (requestedDirection != dragDirection) {
-            if (Math.abs(dx) < directionDeadZone) {
-                if (neighbourReady) applyDragPosition(dx, dragDirection);
-                return;
-            }
-            dragDirection = requestedDirection;
-            neighbourReady = false;
-            neighbour.animate().cancel();
-            neighbour.setVisibility(View.INVISIBLE);
+            dragDirection = dx < 0 ? 1 : -1;
         }
-
         final int direction = dragDirection;
         if (!neighbourReady) {
             int target = position + direction;
