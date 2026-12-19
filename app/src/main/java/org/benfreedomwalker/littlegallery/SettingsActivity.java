@@ -17,11 +17,14 @@ public final class SettingsActivity extends Activity {
     private static final int DEFAULT_DURATION = 360;
 
     private SeekBar distanceBar, velocityBar, durationBar;
+    private TextView allPhotosChoice, foldersChoice;
+    private android.content.SharedPreferences prefs;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(0xff171717);
         getWindow().setNavigationBarColor(0xff171717);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -29,19 +32,32 @@ public final class SettingsActivity extends Activity {
         root.setBackgroundColor(0xff171717);
 
         TextView heading = new TextView(this);
-        heading.setText("Settings");
+        heading.setText("⚙");
+        heading.setContentDescription("Preferences");
         heading.setTextColor(0xffffffff);
-        heading.setTextSize(24);
-        heading.setPadding(0, dp(8), 0, dp(20));
+        heading.setTextSize(28);
+        heading.setPadding(0, dp(8), 0, dp(16));
         root.addView(heading);
 
-        TextView section = new TextView(this);
-        section.setText("Photo swiping");
-        section.setTextColor(0xffffffff);
-        section.setTextSize(18);
-        root.addView(section);
+        TextView startTitle = label("Start view", 18);
+        root.addView(startTitle);
+        TextView startDetail = label("Choose what opens when you launch the app.", 12);
+        startDetail.setTextColor(0xffbbbbbb);
+        root.addView(startDetail);
 
-        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        LinearLayout choices = new LinearLayout(this);
+        choices.setGravity(Gravity.CENTER);
+        choices.setPadding(0, dp(10), 0, dp(8));
+        allPhotosChoice = choice("▦", "All pictures");
+        foldersChoice = choice("▤", "Grouped folders");
+        choices.addView(allPhotosChoice, new LinearLayout.LayoutParams(0, dp(64), 1));
+        choices.addView(foldersChoice, new LinearLayout.LayoutParams(0, dp(64), 1));
+        root.addView(choices);
+        allPhotosChoice.setOnClickListener(v -> setStartMode(false));
+        foldersChoice.setOnClickListener(v -> setStartMode(true));
+        updateStartMode();
+
+        root.addView(label("Swipe controls", 18));
         distanceBar = addSlider(root, "Swipe distance threshold",
             "How far you need to drag before changing photos. Lower values make shorter drags work.",
             5, 45, prefs.getInt("swipe_distance_percent", DEFAULT_DISTANCE), "%", 0);
@@ -55,7 +71,7 @@ public final class SettingsActivity extends Activity {
             180, 700, prefs.getInt("swipe_transition_duration", DEFAULT_DURATION), " ms", 2);
 
         Button reset = new Button(this);
-        reset.setText("Reset swipe settings");
+        reset.setText("Reset swipe controls");
         reset.setOnClickListener(v -> {
             distanceBar.setProgress(DEFAULT_DISTANCE - 5);
             velocityBar.setProgress(DEFAULT_VELOCITY - 100);
@@ -65,38 +81,57 @@ public final class SettingsActivity extends Activity {
         resetParams.topMargin = dp(24);
         root.addView(reset, resetParams);
 
-        Button done = new Button(this);
-        done.setText("Done");
-        done.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-1, -2);
-        doneParams.topMargin = dp(8);
-        root.addView(done, doneParams);
-
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(root);
         setContentView(scroll);
     }
 
+    private TextView choice(String icon, String description) {
+        TextView view = new TextView(this);
+        view.setText(icon + "\\n" + description);
+        view.setTextColor(0xffffffff);
+        view.setTextSize(16);
+        view.setGravity(Gravity.CENTER);
+        view.setContentDescription(description);
+        view.setBackgroundColor(0xff292929);
+        return view;
+    }
+
+    private void setStartMode(boolean folders) {
+        prefs.edit().putBoolean("start_in_album_mode", folders).apply();
+        updateStartMode();
+    }
+
+    private void updateStartMode() {
+        boolean folders = prefs.getBoolean("start_in_album_mode", false);
+        allPhotosChoice.setBackgroundColor(folders ? 0xff292929 : 0xff1565c0);
+        foldersChoice.setBackgroundColor(folders ? 0xff1565c0 : 0xff292929);
+        allPhotosChoice.setAlpha(folders ? 0.65f : 1f);
+        foldersChoice.setAlpha(folders ? 1f : 0.65f);
+    }
+
+    private TextView label(String text, int size) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextColor(0xffffffff);
+        view.setTextSize(size);
+        return view;
+    }
+
     private SeekBar addSlider(LinearLayout root, String title, String description,
                               int min, int max, int value, String suffix, int setting) {
-        TextView label = new TextView(this);
-        label.setText(title);
-        label.setTextColor(0xffffffff);
-        label.setTextSize(16);
+        TextView label = label(title, 16);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
         labelParams.topMargin = dp(22);
         root.addView(label, labelParams);
 
-        TextView detail = new TextView(this);
-        detail.setText(description);
+        TextView detail = label(description, 12);
         detail.setTextColor(0xffbbbbbb);
-        detail.setTextSize(12);
         root.addView(detail);
 
-        TextView current = new TextView(this);
+        TextView current = label("", 14);
         current.setTextColor(0xff80cbc4);
-        current.setTextSize(14);
         current.setGravity(Gravity.RIGHT);
         root.addView(current);
 
@@ -104,7 +139,6 @@ public final class SettingsActivity extends Activity {
         bar.setMax(max - min);
         bar.setProgress(Math.max(0, Math.min(max - min, value - min)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        bar.setTag(current);
         updateValue(current, min + bar.getProgress(), suffix);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -112,7 +146,7 @@ public final class SettingsActivity extends Activity {
                 updateValue(current, actual, suffix);
                 String key = setting == 0 ? "swipe_distance_percent"
                     : setting == 1 ? "swipe_fling_velocity" : "swipe_transition_duration";
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(key, actual).apply();
+                prefs.edit().putInt(key, actual).apply();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
             @Override public void onStopTrackingTouch(SeekBar seekBar) { }
