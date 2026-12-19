@@ -10,7 +10,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.util.LruCache;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -116,12 +116,12 @@ public final class ImageViewerActivity extends Activity {
         boolean commit = neighbourReady && Math.abs(dx) > width * 0.28f
             && position + direction >= 0 && position + direction < photos.size();
         dragDirection = 0;
-        DecelerateInterpolator easing = new DecelerateInterpolator(1.5f);
+        AccelerateDecelerateInterpolator easing = new AccelerateDecelerateInterpolator();
         if (commit) {
             image.animate().translationX(direction > 0 ? -width : width)
-                .setInterpolator(easing).setDuration(210).start();
+                .setInterpolator(easing).setDuration(320).start();
             neighbour.animate().translationX(0)
-                .setInterpolator(easing).setDuration(210).withEndAction(() -> {
+                .setInterpolator(easing).setDuration(320).withEndAction(() -> {
                     Bitmap next = adjacentCache.get(position + direction);
                     if (next == null && neighbour.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)
                         next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
@@ -138,9 +138,9 @@ public final class ImageViewerActivity extends Activity {
                     neighbourReady = false;
                 }).start();
         } else {
-            image.animate().translationX(0).setInterpolator(easing).setDuration(210).start();
+            image.animate().translationX(0).setInterpolator(easing).setDuration(320).start();
             neighbour.animate().translationX(direction > 0 ? width : -width)
-                .setInterpolator(easing).setDuration(210)
+                .setInterpolator(easing).setDuration(320)
                 .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; neighbourReady = false; }).start();
         }
     }
@@ -254,7 +254,8 @@ public final class ImageViewerActivity extends Activity {
         @Override public void setImageBitmap(Bitmap bitmap) {
             super.setImageBitmap(bitmap);
             reset();
-            post(this::fit);
+            // Fit before the next draw; posting this caused a raw-size flash.
+            fit();
         }
 
         private void fit() {
