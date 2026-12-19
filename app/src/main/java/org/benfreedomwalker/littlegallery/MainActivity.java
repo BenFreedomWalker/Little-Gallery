@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
     private PhotoAdapter adapter;
     private boolean albumMode, selectionMode;
     private boolean restoreViewportOnResume;
-    private int savedFirstVisible, savedFirstTop;
+    private int savedFirstVisible, savedFirstTop, returnToPhotoPosition;
     private long activeAlbum = Long.MIN_VALUE;
 
     @Override public void onCreate(Bundle state) {
@@ -155,7 +155,7 @@ public final class MainActivity extends Activity {
                     for (Photo item : visiblePhotos()) viewerUris.add(item.uri);
                     intent.putParcelableArrayListExtra("photos", viewerUris);
                     intent.putExtra("position", position);
-                    saveGalleryViewport();
+                    returnToPhotoPosition = position;
                     restoreViewportOnResume = true;
                     startActivity(intent);
                 }
@@ -294,8 +294,9 @@ public final class MainActivity extends Activity {
         restoreViewportOnResume = false;
         grid.post(() -> {
             if (grid != null && adapter != null && adapter.getCount() > 0) {
-                int position = Math.min(savedFirstVisible, adapter.getCount() - 1);
-                grid.setSelectionFromTop(position, savedFirstTop);
+                int position = Math.min(returnToPhotoPosition, adapter.getCount() - 1);
+                // Put the image that was opened at the top of the visible grid.
+                grid.setSelection(position);
             }
         });
     }
