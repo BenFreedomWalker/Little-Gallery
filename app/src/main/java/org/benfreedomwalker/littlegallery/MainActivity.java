@@ -359,7 +359,7 @@ public final class MainActivity extends Activity {
                 image = new ImageView(MainActivity.this);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 image.setBackgroundColor(0xff292929);
-                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(136)));
+                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(112)));
                 caption = new TextView(MainActivity.this);
                 caption.setTextColor(0xffeeeeee);
                 caption.setTextSize(11);
@@ -382,6 +382,7 @@ public final class MainActivity extends Activity {
                 caption.setText("");
             }
             caption.setVisibility(albumMode && activeAlbum == Long.MIN_VALUE ? View.VISIBLE : View.GONE);
+            caption.getLayoutParams().height = albumMode && activeAlbum == Long.MIN_VALUE ? dp(24) : 0;
             image.setTag(key);
             image.setImageResource(android.R.drawable.ic_menu_gallery);
             if (selectionMode && selected.contains(uri)) { cell.setBackgroundColor(0xff345b82); image.setAlpha(0.72f); }
