@@ -46,7 +46,7 @@ public final class ImageViewerActivity extends Activity {
         FrameLayout.LayoutParams label = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         label.topMargin = dp(18);
         root.addView(counter, label);
-        image.setSwipeListener(delta -> show(position + delta));
+        image.setSwipeListener(delta -> animateToPhoto(position + delta, delta));
         setContentView(root);
         show(position);
     }
@@ -55,9 +55,35 @@ public final class ImageViewerActivity extends Activity {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    private void animateToPhoto(int next, int direction) {
+        if (next < 0 || next >= photos.size() || image == null) return;
+        image.animate().cancel();
+        float distance = Math.max(image.getWidth(), dp(240));
+        float exitX = direction > 0 ? -distance : distance;
+        float enterX = -exitX;
+        image.animate()
+            .translationX(exitX)
+            .alpha(0.55f)
+            .setDuration(140)
+            .withEndAction(() -> {
+                show(next);
+                image.setTranslationX(enterX);
+                image.setAlpha(0.55f);
+                image.animate()
+                    .translationX(0f)
+                    .alpha(1f)
+                    .setDuration(190)
+                    .start();
+            })
+            .start();
+    }
+
     private void show(int next) {
         if (next < 0 || next >= photos.size()) return;
         position = next;
+        image.animate().cancel();
+        image.setTranslationX(0f);
+        image.setAlpha(1f);
         counter.setText((position + 1) + " / " + photos.size());
         image.setImageBitmap(null);
         final Uri uri = photos.get(position);
