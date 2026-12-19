@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public final class SettingsActivity extends Activity {
@@ -16,7 +17,6 @@ public final class SettingsActivity extends Activity {
     private static final int DEFAULT_DURATION = 360;
 
     private SeekBar distanceBar, velocityBar, durationBar;
-    private TextView distanceValue, velocityValue, durationValue;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,17 +45,14 @@ public final class SettingsActivity extends Activity {
         distanceBar = addSlider(root, "Swipe distance threshold",
             "How far you need to drag before changing photos. Lower values make shorter drags work.",
             5, 45, prefs.getInt("swipe_distance_percent", DEFAULT_DISTANCE), "%", 0);
-        distanceValue = (TextView) distanceBar.getTag();
 
         velocityBar = addSlider(root, "Flick sensitivity",
             "How fast a short swipe must be. Lower values make quick flicks easier to trigger.",
             100, 1800, prefs.getInt("swipe_fling_velocity", DEFAULT_VELOCITY), " dp/s", 1);
-        velocityValue = (TextView) velocityBar.getTag();
 
         durationBar = addSlider(root, "Transition duration",
             "Controls how quickly the next photo slides into place.",
             180, 700, prefs.getInt("swipe_transition_duration", DEFAULT_DURATION), " ms", 2);
-        durationValue = (TextView) durationBar.getTag();
 
         Button reset = new Button(this);
         reset.setText("Reset swipe settings");
@@ -75,7 +72,10 @@ public final class SettingsActivity extends Activity {
         doneParams.topMargin = dp(8);
         root.addView(done, doneParams);
 
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
     private SeekBar addSlider(LinearLayout root, String title, String description,
