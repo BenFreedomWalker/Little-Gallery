@@ -346,7 +346,13 @@ public final class MainActivity extends Activity {
         albums.addAll(grouped.values());
         cache.evictAll();
         adapter.notifyDataSetChanged();
-        grid.setSelectionFromTop(Math.min(firstVisible, Math.max(0, adapter.getCount() - 1)), firstTop);
+        // Wait until GridView has rebuilt its children before restoring the viewport.
+        final int restorePosition = Math.min(firstVisible, Math.max(0, adapter.getCount() - 1));
+        grid.post(() -> {
+            if (grid.getAdapter() == adapter && adapter.getCount() > 0) {
+                grid.setSelectionFromTop(restorePosition, firstTop);
+            }
+        });
         updateToolbar();
     }
 
