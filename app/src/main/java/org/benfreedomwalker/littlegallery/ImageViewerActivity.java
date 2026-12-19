@@ -23,7 +23,10 @@ public final class ImageViewerActivity extends Activity {
     private ArrayList<Uri> photos;
     private int position;
     private ZoomImage image;
+    private ImageView neighbour;
     private TextView counter;
+    private int dragDirection;
+    private boolean neighbourReady;
     private float pendingEnterX;
     private boolean animateIncoming;
 
@@ -37,6 +40,10 @@ public final class ImageViewerActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xff000000);
+        neighbour = new ImageView(this);
+        neighbour.setBackgroundColor(0xff000000);
+        neighbour.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        root.addView(neighbour, new FrameLayout.LayoutParams(-1, -1));
         image = new ZoomImage(this);
         root.addView(image, new FrameLayout.LayoutParams(-1, -1));
         counter = new TextView(this);
@@ -48,7 +55,10 @@ public final class ImageViewerActivity extends Activity {
         FrameLayout.LayoutParams label = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         label.topMargin = dp(18);
         root.addView(counter, label);
-        image.setSwipeListener(delta -> animateToPhoto(position + delta, delta));
+        image.setSwipeListener(new SwipeListener() {
+            @Override public void onDrag(float dx) { updateDrag(dx); }
+            @Override public void onRelease(float dx) { finishDrag(dx); }
+        });
         setContentView(root);
         show(position);
     }
@@ -57,22 +67,74 @@ public final class ImageViewerActivity extends Activity {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private void animateToPhoto(int next, int direction) {
-        if (next < 0 || next >= photos.size() || image == null) return;
-        image.animate().cancel();
-        float distance = Math.max(image.getWidth(), dp(240));
-        float exitX = direction > 0 ? -distance : distance;
-        float enterX = -exitX;
-        image.animate()
-            .translationX(exitX)
-            .alpha(0.55f)
-            .setDuration(140)
-            .withEndAction(() -> {
-                pendingEnterX = enterX;
-                animateIncoming = true;
-                show(next);
-            })
-            .start();
+    private void updateDrag(float dx) {
+        if (image == null || image.getWidth() == 0 || Math.abs(dx) < 1) return;
+        int direction = dx < 0 ? 1 : -1;
+        if (direction != dragDirection) {
+            dragDirection = direction;
+            neighbourReady = false;
+            neighbour.setImageBitmap(null);
+            int target = position + direction;
+            if (target >= 0 && target < photos.size()) {
+                final Uri uri = photos.get(target);
+                loader.execute(() -> {
+                    Bitmap bitmap = decode(uri);
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && dragDirection == direction && position + direction == target && bitmap != null) {
+                            neighbour.setImageBitmap(bitmap);
+                            neighbourReady = true;
+                        }
+                    });
+                });
+            }
+        }
+        float width = image.getWidth();
+        image.setTranslationX(dx);
+        neighbour.setTranslationX(dx + (direction > 0 ? width : -width));
+        neighbour.setVisibility(View.VISIBLE);
+    }
+
+    private void finishDrag(float dx) {
+        float width = image.getWidth();
+        int direction = dx < 0 ? 1 : -1;
+        boolean commit = Math.abs(dx) > width * 0.22f && position + direction >= 0
+            && position + direction < photos.size() && neighbourReady;
+        if (commit) {
+            image.animate().translationX(direction > 0 ? -width : width).setDuration(150).start();
+            neighbour.animate().translationX(0).setDuration(150).withEndAction(() -> {
+                Bitmap next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
+                position += direction;
+                image.setImageBitmap(next);
+                image.setTranslationX(0);
+                neighbour.setTranslationX(0);
+                neighbour.setVisibility(View.INVISIBLE);
+                dragDirection = 0;
+                counter.setText((position + 1) + " / " + photos.size());
+            }).start();
+        } else {
+            image.animate().translationX(0).setDuration(160).start();
+            neighbour.animate().translationX(direction > 0 ? width : -width).setDuration(160)
+                .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; }).start();
+        }
+    }
+
+    private Bitmap decode(Uri uri) {
+        Bitmap bitmap = null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(input, null, bounds);
+            }
+            int sample = 1;
+            while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                bitmap = BitmapFactory.decodeStream(input, null, options);
+            }
+        } catch (Exception ignored) { }
+        return bitmap;
     }
 
     private void show(int next) {
@@ -85,21 +147,7 @@ public final class ImageViewerActivity extends Activity {
         image.setImageBitmap(null);
         final Uri uri = photos.get(position);
         loader.execute(() -> {
-            Bitmap bitmap = null;
-            try {
-                BitmapFactory.Options bounds = new BitmapFactory.Options();
-                bounds.inJustDecodeBounds = true;
-                try (InputStream input = getContentResolver().openInputStream(uri)) {
-                    BitmapFactory.decodeStream(input, null, bounds);
-                }
-                int sample = 1;
-                while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2;
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inSampleSize = sample;
-                try (InputStream input = getContentResolver().openInputStream(uri)) {
-                    bitmap = BitmapFactory.decodeStream(input, null, options);
-                }
-            } catch (Exception ignored) { }
+            Bitmap bitmap = decode(uri);
             final Bitmap result = bitmap;
             runOnUiThread(() -> {
                 if (!isFinishing() && photos.get(position).equals(uri)) {
@@ -129,7 +177,10 @@ public final class ImageViewerActivity extends Activity {
         super.onDestroy();
     }
 
-    private interface SwipeListener { void onSwipe(int delta); }
+    private interface SwipeListener {
+        void onDrag(float dx);
+        void onRelease(float dx);
+    }
 
     private static final class ZoomImage extends ImageView {
         private final Matrix matrix = new Matrix();
@@ -138,6 +189,7 @@ public final class ImageViewerActivity extends Activity {
         private SwipeListener swipeListener;
         private float scale = 1f, lastX, lastY, downX, downY;
         private boolean moved;
+        private boolean dragging;
 
         ZoomImage(Activity activity) {
             super(activity);
@@ -194,6 +246,7 @@ public final class ImageViewerActivity extends Activity {
             gestureDetector.onTouchEvent(event);
             scaleDetector.onTouchEvent(event);
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                dragging = false;
                 downX = lastX = event.getX();
                 downY = lastY = event.getY();
                 moved = false;
@@ -205,15 +258,20 @@ public final class ImageViewerActivity extends Activity {
                     matrix.postTranslate(dx, dy);
                     setImageMatrix(matrix);
                     moved = true;
-                } else if (Math.abs(event.getX() - downX) > 12 || Math.abs(event.getY() - downY) > 12) moved = true;
+                } else if (Math.abs(event.getX() - downX) > 12
+                        && Math.abs(event.getX() - downX) > Math.abs(event.getY() - downY) * 1.2f) {
+                    moved = true;
+                    dragging = true;
+                    if (swipeListener != null) swipeListener.onDrag(event.getX() - downX);
+                } else if (Math.abs(event.getY() - downY) > 12) moved = true;
                 lastX = event.getX();
                 lastY = event.getY();
                 return true;
             }
             if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                 float dx = event.getX() - downX;
-                if (scale <= 1.05f && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(event.getY() - downY) * 1.2f && swipeListener != null)
-                    swipeListener.onSwipe(dx < 0 ? 1 : -1);
+                if (dragging && swipeListener != null) swipeListener.onRelease(dx);
+                dragging = false;
                 performClick();
                 return true;
             }
