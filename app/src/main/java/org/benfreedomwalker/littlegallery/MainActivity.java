@@ -300,6 +300,20 @@ public final class MainActivity extends Activity {
         });
     }
 
+    @Override public void onBackPressed() {
+        if (selectionMode) {
+            leaveSelection();
+            return;
+        }
+        if (activeAlbum != Long.MIN_VALUE) {
+            activeAlbum = Long.MIN_VALUE;
+            updateToolbar();
+            adapter.notifyDataSetChanged();
+            return;
+        }
+        super.onBackPressed();
+    }
+
     @Override protected void onDestroy() {
         super.onDestroy();
         thumbnails.shutdownNow();
