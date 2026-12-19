@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.animation.PathInterpolator;
@@ -61,7 +62,7 @@ public final class ImageViewerActivity extends Activity {
         root.addView(counter, label);
         image.setSwipeListener(new SwipeListener() {
             @Override public void onDrag(float dx) { updateDrag(dx); }
-            @Override public void onRelease(float dx) { finishDrag(dx); }
+            @Override public void onRelease(float dx, float velocityX) { finishDrag(dx, velocityX); }
         });
         setContentView(root);
         show(position);
@@ -110,16 +111,20 @@ public final class ImageViewerActivity extends Activity {
         neighbour.setVisibility(View.VISIBLE);
     }
 
-    private void finishDrag(float dx) {
+    private void finishDrag(float dx, float velocityX) {
         float width = image.getWidth();
         int direction = dx < 0 ? 1 : -1;
-        boolean commit = neighbourReady && Math.abs(dx) > width * 0.28f
+        float flingThreshold = dp(650);
+        boolean distanceCommit = Math.abs(dx) > Math.max(dp(40), width * 0.18f);
+        boolean flingCommit = Math.abs(velocityX) > flingThreshold
+            && Math.signum(velocityX) == Math.signum(dx) && Math.abs(dx) > dp(24);
+        boolean commit = neighbourReady && (distanceCommit || flingCommit)
             && position + direction >= 0 && position + direction < photos.size();
         dragDirection = 0;
         PathInterpolator easing = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
         if (commit) {
             image.animate().translationX(direction > 0 ? -width : width)
-                .setInterpolator(easing).setDuration(480).start();
+                .setInterpolator(easing).setDuration(360).start();
             neighbour.animate().translationX(0)
                 .setInterpolator(easing).setDuration(480).withEndAction(() -> {
                     Bitmap next = adjacentCache.get(position + direction);
@@ -209,7 +214,7 @@ public final class ImageViewerActivity extends Activity {
 
     private interface SwipeListener {
         void onDrag(float dx);
-        void onRelease(float dx);
+        void onRelease(float dx, float velocityX);
     }
 
     private static final class ZoomImage extends ImageView {
@@ -221,6 +226,7 @@ public final class ImageViewerActivity extends Activity {
         private boolean moved;
         private boolean dragging;
         private boolean fitted;
+        private VelocityTracker velocityTracker;
 
         ZoomImage(Activity activity) {
             super(activity);
@@ -292,6 +298,9 @@ public final class ImageViewerActivity extends Activity {
             gestureDetector.onTouchEvent(event);
             scaleDetector.onTouchEvent(event);
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if (velocityTracker != null) velocityTracker.recycle();
+                velocityTracker = VelocityTracker.obtain();
+                velocityTracker.addMovement(event);
                 dragging = false;
                 downX = lastX = event.getX();
                 downY = lastY = event.getY();
@@ -299,6 +308,7 @@ public final class ImageViewerActivity extends Activity {
                 return true;
             }
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                if (velocityTracker != null) velocityTracker.addMovement(event);
                 float dx = event.getX() - lastX, dy = event.getY() - lastY;
                 if (scale > 1.01f && event.getPointerCount() == 1) {
                     matrix.postTranslate(dx, dy);
@@ -315,11 +325,27 @@ public final class ImageViewerActivity extends Activity {
                 return true;
             }
             if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                if (velocityTracker != null) velocityTracker.addMovement(event);
                 float dx = event.getX() - downX;
-                if (dragging && swipeListener != null) swipeListener.onRelease(dx);
+                float velocityX = 0f;
+                if (velocityTracker != null) {
+                    velocityTracker.computeCurrentVelocity(1000);
+                    velocityX = velocityTracker.getXVelocity();
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                }
+                if (dragging && swipeListener != null) swipeListener.onRelease(dx, velocityX);
                 dragging = false;
                 performClick();
                 return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                if (velocityTracker != null) {
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                }
+                if (dragging && swipeListener != null) swipeListener.onRelease(0f, 0f);
+                dragging = false;
             }
             return true;
         }
