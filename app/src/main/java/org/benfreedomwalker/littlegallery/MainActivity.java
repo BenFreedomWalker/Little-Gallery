@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout root, toolbar;
     private GridView grid;
-    private TextView title, message, modeButton, selectButton, shareButton, deleteButton, cancelButton;
+    private TextView title, message, modeButton, shareButton, deleteButton, cancelButton;
     private PhotoAdapter adapter;
     private boolean albumMode, selectionMode;
     private long activeAlbum = Long.MIN_VALUE;
@@ -96,7 +96,6 @@ public final class MainActivity extends Activity {
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(48)));
 
         modeButton = action("Albums");
-        selectButton = action("Select");
         shareButton = action("Share");
         deleteButton = action("Delete");
         cancelButton = action("Cancel");
@@ -104,13 +103,6 @@ public final class MainActivity extends Activity {
             if (selectionMode) leaveSelection();
             if (activeAlbum != Long.MIN_VALUE) activeAlbum = Long.MIN_VALUE;
             else albumMode = !albumMode;
-            updateToolbar();
-            adapter.notifyDataSetChanged();
-        });
-        selectButton.setOnClickListener(v -> {
-            if (albumMode && activeAlbum == Long.MIN_VALUE) return;
-            selectionMode = true;
-            selected.clear();
             updateToolbar();
             adapter.notifyDataSetChanged();
         });
@@ -129,9 +121,9 @@ public final class MainActivity extends Activity {
         grid.setNumColumns(GridView.AUTO_FIT);
         grid.setColumnWidth(dp(112));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setHorizontalSpacing(dp(2));
-        grid.setVerticalSpacing(dp(2));
-        grid.setPadding(dp(2), dp(2), dp(2), dp(2));
+        grid.setHorizontalSpacing(0);
+        grid.setVerticalSpacing(0);
+        grid.setPadding(0, 0, 0, 0);
         grid.setClipToPadding(true);
         adapter = new PhotoAdapter();
         grid.setAdapter(adapter);
@@ -150,7 +142,10 @@ public final class MainActivity extends Activity {
                     adapter.notifyDataSetChanged();
                 } else {
                     Intent intent = new Intent(this, ImageViewerActivity.class);
-                    intent.setData(photo.uri);
+                    ArrayList<Uri> viewerUris = new ArrayList<>();
+                    for (Photo item : visiblePhotos()) viewerUris.add(item.uri);
+                    intent.putParcelableArrayListExtra("photos", viewerUris);
+                    intent.putExtra("position", position);
                     startActivity(intent);
                 }
             }
@@ -198,8 +193,10 @@ public final class MainActivity extends Activity {
             addAction(cancelButton); addAction(shareButton); addAction(deleteButton);
         } else {
             title.setText(activeAlbum != Long.MIN_VALUE ? albumName(activeAlbum) : "Little Gallery");
-            addAction(modeButton);
-            if (!albumMode || activeAlbum != Long.MIN_VALUE) addAction(selectButton);
+            if (activeAlbum != Long.MIN_VALUE) {
+                TextView back = action("Albums");
+                back.setOnClickListener(v -> { activeAlbum = Long.MIN_VALUE; updateToolbar(); adapter.notifyDataSetChanged(); });
+            } else addAction(modeButton);
         }
         modeButton.setText(albumMode ? "Photos" : "Albums");
         message.setVisibility((albumMode && activeAlbum == Long.MIN_VALUE ? albums.isEmpty()
@@ -362,14 +359,14 @@ public final class MainActivity extends Activity {
                 image = new ImageView(MainActivity.this);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 image.setBackgroundColor(0xff292929);
-                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(112)));
+                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(136)));
                 caption = new TextView(MainActivity.this);
                 caption.setTextColor(0xffeeeeee);
                 caption.setTextSize(11);
                 caption.setMaxLines(1);
                 caption.setGravity(Gravity.CENTER_VERTICAL);
                 caption.setPadding(dp(4), 0, dp(4), 0);
-                cell.addView(caption, new LinearLayout.LayoutParams(-1, dp(26)));
+                cell.addView(caption, new LinearLayout.LayoutParams(-1, dp(24)));
             }
             image = (ImageView)cell.getChildAt(0);
             caption = (TextView)cell.getChildAt(1);
@@ -382,12 +379,13 @@ public final class MainActivity extends Activity {
             } else {
                 Photo photo = visiblePhotos().get(position);
                 uri = photo.uri; key = uri.toString();
-                caption.setText(selectionMode && selected.contains(uri) ? "✓ Selected" : "");
+                caption.setText("");
             }
+            caption.setVisibility(albumMode && activeAlbum == Long.MIN_VALUE ? View.VISIBLE : View.GONE);
             image.setTag(key);
             image.setImageResource(android.R.drawable.ic_menu_gallery);
-            if (selectionMode && selected.contains(uri)) cell.setBackgroundColor(0xff405d7a);
-            else cell.setBackgroundColor(0xff171717);
+            if (selectionMode && selected.contains(uri)) { cell.setBackgroundColor(0xff345b82); image.setAlpha(0.72f); }
+            else { cell.setBackgroundColor(0xff171717); image.setAlpha(1.0f); }
             Bitmap cached = cache.get(key);
             if (cached != null) image.setImageBitmap(cached);
             else {
