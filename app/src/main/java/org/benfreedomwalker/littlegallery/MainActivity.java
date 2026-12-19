@@ -21,6 +21,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.BaseAdapter;
 import android.widget.GridView;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -230,6 +231,21 @@ public final class MainActivity extends Activity {
         thumbnails.shutdownNow();
     }
 
+    private android.graphics.drawable.Drawable createSelectionBadge() {
+        android.graphics.drawable.GradientDrawable badge = new android.graphics.drawable.GradientDrawable();
+        badge.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        badge.setColor(0xff1976d2);
+        badge.setStroke(dp(2), 0xffffffff);
+        return badge;
+    }
+
+    private android.graphics.drawable.Drawable createSelectionOverlay() {
+        android.graphics.drawable.GradientDrawable overlay = new android.graphics.drawable.GradientDrawable();
+        overlay.setColor(0x443b9cff);
+        overlay.setStroke(dp(3), 0xff64b5f6);
+        return overlay;
+    }
+
     private int dp(int value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
@@ -359,11 +375,28 @@ public final class MainActivity extends Activity {
             cell.setOrientation(LinearLayout.VERTICAL);
             ImageView image;
             TextView caption;
+            FrameLayout imageFrame;
+            TextView selectionMark;
             if (cell.getChildCount() == 0) {
+                imageFrame = new FrameLayout(MainActivity.this);
+                imageFrame.setBackgroundColor(0xff292929);
                 image = new ImageView(MainActivity.this);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 image.setBackgroundColor(0xff292929);
-                cell.addView(image, new LinearLayout.LayoutParams(-1, dp(112)));
+                imageFrame.addView(image, new FrameLayout.LayoutParams(-1, -1));
+
+                selectionMark = new TextView(MainActivity.this);
+                selectionMark.setGravity(Gravity.CENTER);
+                selectionMark.setTextColor(0xffffffff);
+                selectionMark.setTextSize(18);
+                selectionMark.setTypeface(null, android.graphics.Typeface.BOLD);
+                selectionMark.setBackground(createSelectionBadge());
+                FrameLayout.LayoutParams markParams = new FrameLayout.LayoutParams(dp(30), dp(30),
+                    Gravity.TOP | Gravity.RIGHT);
+                markParams.setMargins(0, dp(6), dp(6), 0);
+                imageFrame.addView(selectionMark, markParams);
+                cell.addView(imageFrame, new LinearLayout.LayoutParams(-1, dp(112)));
+
                 caption = new TextView(MainActivity.this);
                 caption.setTextColor(0xffeeeeee);
                 caption.setTextSize(11);
@@ -372,7 +405,9 @@ public final class MainActivity extends Activity {
                 caption.setPadding(dp(4), 0, dp(4), 0);
                 cell.addView(caption, new LinearLayout.LayoutParams(-1, dp(24)));
             }
-            image = (ImageView)cell.getChildAt(0);
+            imageFrame = (FrameLayout)cell.getChildAt(0);
+            image = (ImageView)imageFrame.getChildAt(0);
+            selectionMark = (TextView)imageFrame.getChildAt(1);
             caption = (TextView)cell.getChildAt(1);
             Uri uri;
             String key;
@@ -389,8 +424,12 @@ public final class MainActivity extends Activity {
             caption.getLayoutParams().height = albumMode && activeAlbum == Long.MIN_VALUE ? dp(24) : 0;
             image.setTag(key);
             image.setImageResource(android.R.drawable.ic_menu_gallery);
-            if (selectionMode && selected.contains(uri)) { cell.setBackgroundColor(0xff345b82); image.setAlpha(0.72f); }
-            else { cell.setBackgroundColor(0xff171717); image.setAlpha(1.0f); }
+            boolean isSelected = selectionMode && selected.contains(uri);
+            selectionMark.setVisibility(isSelected ? View.VISIBLE : View.GONE);
+            selectionMark.setText(isSelected ? "✓" : "");
+            imageFrame.setForeground(isSelected ? createSelectionOverlay() : null);
+            image.setAlpha(isSelected ? 0.68f : 1.0f);
+            cell.setBackgroundColor(0xff171717);
             Bitmap cached = cache.get(key);
             if (cached != null) image.setImageBitmap(cached);
             else {
