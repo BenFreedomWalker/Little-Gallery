@@ -295,8 +295,9 @@ public final class MainActivity extends Activity {
         grid.post(() -> {
             if (grid != null && adapter != null && adapter.getCount() > 0) {
                 int position = Math.min(returnToPhotoPosition, adapter.getCount() - 1);
-                // Put the image that was opened at the top of the visible grid.
-                grid.setSelection(position);
+                // Align the opened image to the top edge of the grid.
+                grid.setSelectionFromTop(position, 0);
+                grid.requestLayout();
             }
         });
     }
