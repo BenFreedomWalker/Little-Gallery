@@ -10,6 +10,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.util.LruCache;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -27,6 +29,8 @@ public final class ImageViewerActivity extends Activity {
     private TextView counter;
     private int dragDirection;
     private boolean neighbourReady;
+    private float currentDragX;
+    private final LruCache<Integer, Bitmap> adjacentCache = new LruCache<>(4);
     private float pendingEnterX;
     private boolean animateIncoming;
 
@@ -69,25 +73,37 @@ public final class ImageViewerActivity extends Activity {
 
     private void updateDrag(float dx) {
         if (image == null || image.getWidth() == 0 || Math.abs(dx) < 1) return;
+        currentDragX = dx;
         int direction = dx < 0 ? 1 : -1;
         if (direction != dragDirection) {
             dragDirection = direction;
             neighbourReady = false;
-            neighbour.setImageBitmap(null);
+            neighbour.animate().cancel();
+            neighbour.setVisibility(View.INVISIBLE);
             int target = position + direction;
-            if (target >= 0 && target < photos.size()) {
+            Bitmap cached = target >= 0 && target < photos.size() ? adjacentCache.get(target) : null;
+            if (cached != null) {
+                neighbour.setImageBitmap(cached);
+                neighbourReady = true;
+            } else if (target >= 0 && target < photos.size()) {
                 final Uri uri = photos.get(target);
                 loader.execute(() -> {
                     Bitmap bitmap = decode(uri);
+                    if (bitmap != null) adjacentCache.put(target, bitmap);
                     runOnUiThread(() -> {
                         if (!isFinishing() && dragDirection == direction && position + direction == target && bitmap != null) {
                             neighbour.setImageBitmap(bitmap);
                             neighbourReady = true;
+                            applyDragPosition(currentDragX, direction);
                         }
                     });
                 });
             }
         }
+        if (neighbourReady) applyDragPosition(dx, direction);
+    }
+
+    private void applyDragPosition(float dx, int direction) {
         float width = image.getWidth();
         image.setTranslationX(dx);
         neighbour.setTranslationX(dx + (direction > 0 ? width : -width));
@@ -97,24 +113,46 @@ public final class ImageViewerActivity extends Activity {
     private void finishDrag(float dx) {
         float width = image.getWidth();
         int direction = dx < 0 ? 1 : -1;
-        boolean commit = Math.abs(dx) > width * 0.22f && position + direction >= 0
-            && position + direction < photos.size() && neighbourReady;
+        boolean commit = neighbourReady && Math.abs(dx) > width * 0.28f
+            && position + direction >= 0 && position + direction < photos.size();
+        DecelerateInterpolator easing = new DecelerateInterpolator(1.5f);
         if (commit) {
-            image.animate().translationX(direction > 0 ? -width : width).setDuration(150).start();
-            neighbour.animate().translationX(0).setDuration(150).withEndAction(() -> {
-                Bitmap next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
-                position += direction;
-                image.setImageBitmap(next);
-                image.setTranslationX(0);
-                neighbour.setTranslationX(0);
-                neighbour.setVisibility(View.INVISIBLE);
-                dragDirection = 0;
-                counter.setText((position + 1) + " / " + photos.size());
-            }).start();
+            image.animate().translationX(direction > 0 ? -width : width)
+                .setInterpolator(easing).setDuration(210).start();
+            neighbour.animate().translationX(0)
+                .setInterpolator(easing).setDuration(210).withEndAction(() -> {
+                    Bitmap next = adjacentCache.get(position + direction);
+                    if (next == null && neighbour.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)
+                        next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
+                    if (next != null) {
+                        position += direction;
+                        image.setImageBitmap(next);
+                        counter.setText((position + 1) + " / " + photos.size());
+                        preloadAdjacent(position);
+                    }
+                    image.setTranslationX(0);
+                    neighbour.setTranslationX(0);
+                    neighbour.setVisibility(View.INVISIBLE);
+                    dragDirection = 0;
+                    neighbourReady = false;
+                }).start();
         } else {
-            image.animate().translationX(0).setDuration(160).start();
-            neighbour.animate().translationX(direction > 0 ? width : -width).setDuration(160)
-                .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; }).start();
+            image.animate().translationX(0).setInterpolator(easing).setDuration(210).start();
+            neighbour.animate().translationX(direction > 0 ? width : -width)
+                .setInterpolator(easing).setDuration(210)
+                .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; neighbourReady = false; }).start();
+        }
+    }
+
+    private void preloadAdjacent(int index) {
+        int[] targets = { index - 1, index + 1 };
+        for (int target : targets) {
+            if (target < 0 || target >= photos.size() || adjacentCache.get(target) != null) continue;
+            final Uri uri = photos.get(target);
+            loader.execute(() -> {
+                Bitmap bitmap = decode(uri);
+                if (bitmap != null) adjacentCache.put(target, bitmap);
+            });
         }
     }
 
@@ -144,7 +182,6 @@ public final class ImageViewerActivity extends Activity {
         image.setTranslationX(0f);
         image.setAlpha(1f);
         counter.setText((position + 1) + " / " + photos.size());
-        image.setImageBitmap(null);
         final Uri uri = photos.get(position);
         loader.execute(() -> {
             Bitmap bitmap = decode(uri);
@@ -153,16 +190,8 @@ public final class ImageViewerActivity extends Activity {
                 if (!isFinishing() && photos.get(position).equals(uri)) {
                     if (result != null) {
                         image.setImageBitmap(result);
-                        if (animateIncoming) {
-                            animateIncoming = false;
-                            image.setTranslationX(pendingEnterX);
-                            image.setAlpha(0.55f);
-                            image.animate()
-                                .translationX(0f)
-                                .alpha(1f)
-                                .setDuration(190)
-                                .start();
-                        }
+                        animateIncoming = false;
+                        preloadAdjacent(position);
                     } else {
                         animateIncoming = false;
                         counter.setText("Unable to open photo");
