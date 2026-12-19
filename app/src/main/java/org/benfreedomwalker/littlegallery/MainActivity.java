@@ -140,7 +140,7 @@ public final class MainActivity extends Activity {
                 if (selectionMode) {
                     if (!selected.add(photo.uri)) selected.remove(photo.uri);
                     updateToolbar();
-                    adapter.notifyDataSetChanged();
+                    updateVisibleSelectionMarks();
                 } else {
                     Intent intent = new Intent(this, ImageViewerActivity.class);
                     ArrayList<Uri> viewerUris = new ArrayList<>();
@@ -157,7 +157,7 @@ public final class MainActivity extends Activity {
             Uri uri = visiblePhotos().get(position).uri;
             if (!selected.add(uri)) selected.remove(uri);
             updateToolbar();
-            adapter.notifyDataSetChanged();
+            updateVisibleSelectionMarks();
             return true;
         });
 
@@ -218,7 +218,33 @@ public final class MainActivity extends Activity {
         selectionMode = false;
         selected.clear();
         updateToolbar();
-        adapter.notifyDataSetChanged();
+        updateVisibleSelectionMarks();
+    }
+
+    private void updateVisibleSelectionMarks() {
+        ArrayList<Photo> visible = visiblePhotos();
+        int first = grid.getFirstVisiblePosition();
+        int last = Math.min(visible.size(), first + grid.getChildCount());
+        for (int position = first; position < last; position++) {
+            View child = grid.getChildAt(position - first);
+            if (child instanceof LinearLayout) {
+                applySelectionState((LinearLayout) child, visible.get(position).uri);
+            }
+        }
+    }
+
+    private void applySelectionState(LinearLayout cell, Uri uri) {
+        if (cell.getChildCount() == 0) return;
+        FrameLayout frame = (FrameLayout) cell.getChildAt(0);
+        ImageView image = (ImageView) frame.getChildAt(0);
+        TextView mark = (TextView) frame.getChildAt(1);
+        boolean isSelected = selectionMode && selected.contains(uri);
+        mark.setVisibility(isSelected ? View.VISIBLE : View.GONE);
+        mark.setText(isSelected ? "✓" : "");
+        int inset = isSelected ? dp(3) : 0;
+        frame.setPadding(inset, inset, inset, inset);
+        frame.setBackgroundColor(isSelected ? 0xff64b5f6 : 0xff292929);
+        image.setAlpha(isSelected ? 0.58f : 1.0f);
     }
 
     @Override protected void onResume() {
