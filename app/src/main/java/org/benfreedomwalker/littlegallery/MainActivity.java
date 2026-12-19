@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout root, toolbar;
     private GridView grid;
-    private TextView title, message, modeButton, shareButton, deleteButton, cancelButton;
+    private TextView title, message, modeButton, settingsButton, shareButton, deleteButton, cancelButton;
     private PhotoAdapter adapter;
     private boolean albumMode, selectionMode;
     private long activeAlbum = Long.MIN_VALUE;
@@ -97,6 +97,8 @@ public final class MainActivity extends Activity {
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(48)));
 
         modeButton = action("Albums");
+        settingsButton = action("Settings");
+        settingsButton.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         shareButton = action("Share");
         deleteButton = action("Delete");
         cancelButton = action("Cancel");
@@ -198,6 +200,7 @@ public final class MainActivity extends Activity {
                 TextView back = action("Albums");
                 back.setOnClickListener(v -> { activeAlbum = Long.MIN_VALUE; updateToolbar(); adapter.notifyDataSetChanged(); });
             } else addAction(modeButton);
+            addAction(settingsButton);
         }
         modeButton.setText(albumMode ? "Photos" : "Albums");
         message.setVisibility((albumMode && activeAlbum == Long.MIN_VALUE ? albums.isEmpty()
