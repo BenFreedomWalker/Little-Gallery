@@ -96,8 +96,12 @@ public final class MainActivity extends Activity {
         toolbar.setPadding(dp(8), dp(2), dp(8), dp(2));
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        modeButton = action("Albums");
-        settingsButton = action("Settings");
+        modeButton = action("▤");
+        modeButton.setTextSize(22);
+        modeButton.setContentDescription("Switch photo view");
+        settingsButton = action("⚙");
+        settingsButton.setTextSize(22);
+        settingsButton.setContentDescription("Open preferences");
         settingsButton.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         shareButton = action("Share");
         deleteButton = action("Delete");
@@ -174,6 +178,8 @@ public final class MainActivity extends Activity {
             root.setFitsSystemWindows(true);
         }
         setContentView(root);
+        albumMode = getSharedPreferences("gallery_settings", MODE_PRIVATE)
+            .getBoolean("start_in_album_mode", false);
         updateToolbar();
         refresh(true);
     }
@@ -197,12 +203,14 @@ public final class MainActivity extends Activity {
         } else {
             title.setText(activeAlbum != Long.MIN_VALUE ? albumName(activeAlbum) : "Little Gallery");
             if (activeAlbum != Long.MIN_VALUE) {
-                TextView back = action("Albums");
+                TextView back = action("‹");
+                back.setTextSize(26);
+                back.setContentDescription("Back to folders");
                 back.setOnClickListener(v -> { activeAlbum = Long.MIN_VALUE; updateToolbar(); adapter.notifyDataSetChanged(); });
             } else addAction(modeButton);
             addAction(settingsButton);
         }
-        modeButton.setText(albumMode ? "Photos" : "Albums");
+        modeButton.setText(albumMode ? "▦" : "▤");
         message.setVisibility((albumMode && activeAlbum == Long.MIN_VALUE ? albums.isEmpty()
                 : visiblePhotos().isEmpty()) ? View.VISIBLE : View.GONE);
         message.setText(albumMode && activeAlbum == Long.MIN_VALUE ? "No albums found." : "No photos found.");
