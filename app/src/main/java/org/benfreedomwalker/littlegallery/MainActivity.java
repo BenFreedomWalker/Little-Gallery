@@ -36,6 +36,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_MEDIA = 1;
     private static final int REQUEST_DELETE = 2;
     private static final int REQUEST_WRITE = 3;
+    private static final int REQUEST_VIEWER = 4;
 
     private static final class Photo {
         final Uri uri;
@@ -71,8 +72,7 @@ public final class MainActivity extends Activity {
     private TextView title, message, modeButton, settingsButton, shareButton, deleteButton, cancelButton;
     private PhotoAdapter adapter;
     private boolean albumMode, selectionMode;
-    private boolean restoreViewportOnResume;
-    private int savedFirstVisible, savedFirstTop, returnToPhotoPosition;
+    private int savedFirstVisible, savedFirstTop;
     private long activeAlbum = Long.MIN_VALUE;
 
     @Override public void onCreate(Bundle state) {
@@ -155,9 +155,7 @@ public final class MainActivity extends Activity {
                     for (Photo item : visiblePhotos()) viewerUris.add(item.uri);
                     intent.putParcelableArrayListExtra("photos", viewerUris);
                     intent.putExtra("position", position);
-                    returnToPhotoPosition = position;
-                    restoreViewportOnResume = true;
-                    startActivity(intent);
+                    startActivityForResult(intent, REQUEST_VIEWER);
                 }
             }
         });
@@ -286,20 +284,6 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         saveGalleryViewport();
         super.onPause();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        if (!restoreViewportOnResume || grid == null) return;
-        restoreViewportOnResume = false;
-        grid.post(() -> {
-            if (grid != null && adapter != null && adapter.getCount() > 0) {
-                int position = Math.min(returnToPhotoPosition, adapter.getCount() - 1);
-                // Align the opened image to the top edge of the grid.
-                grid.setSelectionFromTop(position, 0);
-                grid.requestLayout();
-            }
-        });
     }
 
     @Override public void onBackPressed() {
@@ -439,6 +423,30 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_VIEWER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri returnedPhoto = data.getData();
+                ArrayList<Photo> visible = visiblePhotos();
+                int targetPosition = -1;
+                for (int i = 0; i < visible.size(); i++) {
+                    if (visible.get(i).uri.equals(returnedPhoto)) {
+                        targetPosition = i;
+                        break;
+                    }
+                }
+                if (targetPosition >= 0) {
+                    final int restorePosition = targetPosition;
+                    grid.post(() -> {
+                        if (grid != null && adapter != null && grid.getAdapter() == adapter
+                                && restorePosition < adapter.getCount()) {
+                            grid.setSelectionFromTop(restorePosition, 0);
+                            grid.requestLayout();
+                        }
+                    });
+                }
+            }
+            return;
+        }
         if (requestCode == REQUEST_DELETE) {
             leaveSelection();
             refresh(false);
