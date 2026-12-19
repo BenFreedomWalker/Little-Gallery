@@ -89,7 +89,7 @@ public final class SettingsActivity extends Activity {
 
     private TextView choice(String icon, String description) {
         TextView view = new TextView(this);
-        view.setText(icon + "\\n" + description);
+        view.setText(icon + "\n" + description);
         view.setTextColor(0xffffffff);
         view.setTextSize(16);
         view.setGravity(Gravity.CENTER);
