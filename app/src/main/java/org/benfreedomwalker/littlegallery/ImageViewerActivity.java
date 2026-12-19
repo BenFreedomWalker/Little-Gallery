@@ -24,6 +24,8 @@ public final class ImageViewerActivity extends Activity {
     private int position;
     private ZoomImage image;
     private TextView counter;
+    private float pendingEnterX;
+    private boolean animateIncoming;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -66,14 +68,9 @@ public final class ImageViewerActivity extends Activity {
             .alpha(0.55f)
             .setDuration(140)
             .withEndAction(() -> {
+                pendingEnterX = enterX;
+                animateIncoming = true;
                 show(next);
-                image.setTranslationX(enterX);
-                image.setAlpha(0.55f);
-                image.animate()
-                    .translationX(0f)
-                    .alpha(1f)
-                    .setDuration(190)
-                    .start();
             })
             .start();
     }
@@ -106,8 +103,22 @@ public final class ImageViewerActivity extends Activity {
             final Bitmap result = bitmap;
             runOnUiThread(() -> {
                 if (!isFinishing() && photos.get(position).equals(uri)) {
-                    if (result != null) image.setImageBitmap(result);
-                    else counter.setText("Unable to open photo");
+                    if (result != null) {
+                        image.setImageBitmap(result);
+                        if (animateIncoming) {
+                            animateIncoming = false;
+                            image.setTranslationX(pendingEnterX);
+                            image.setAlpha(0.55f);
+                            image.animate()
+                                .translationX(0f)
+                                .alpha(1f)
+                                .setDuration(190)
+                                .start();
+                        }
+                    } else {
+                        animateIncoming = false;
+                        counter.setText("Unable to open photo");
+                    }
                 }
             });
         });
