@@ -126,7 +126,7 @@ public final class ImageViewerActivity extends Activity {
             image.animate().translationX(direction > 0 ? -width : width)
                 .setInterpolator(easing).setDuration(360).start();
             neighbour.animate().translationX(0)
-                .setInterpolator(easing).setDuration(480).withEndAction(() -> {
+                .setInterpolator(easing).setDuration(360).withEndAction(() -> {
                     Bitmap next = adjacentCache.get(position + direction);
                     if (next == null && neighbour.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)
                         next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
@@ -143,9 +143,9 @@ public final class ImageViewerActivity extends Activity {
                     neighbourReady = false;
                 }).start();
         } else {
-            image.animate().translationX(0).setInterpolator(easing).setDuration(480).start();
+            image.animate().translationX(0).setInterpolator(easing).setDuration(360).start();
             neighbour.animate().translationX(direction > 0 ? width : -width)
-                .setInterpolator(easing).setDuration(480)
+                .setInterpolator(easing).setDuration(360)
                 .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; neighbourReady = false; }).start();
         }
     }
