@@ -25,6 +25,7 @@ public final class ImageViewerActivity extends Activity {
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
     private ArrayList<Uri> photos;
     private int position;
+    private Uri initiallyOpenedPhoto;
     private ZoomImage image;
     private ImageView neighbour;
     private TextView counter;
@@ -42,6 +43,7 @@ public final class ImageViewerActivity extends Activity {
         photos = getIntent().getParcelableArrayListExtra("photos");
         position = getIntent().getIntExtra("position", 0);
         if (photos == null || photos.isEmpty()) { finish(); return; }
+        initiallyOpenedPhoto = photos.get(Math.max(0, Math.min(position, photos.size() - 1)));
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xff000000);
@@ -66,6 +68,15 @@ public final class ImageViewerActivity extends Activity {
         });
         setContentView(root);
         show(position);
+    }
+
+    @Override public void onBackPressed() {
+        if (initiallyOpenedPhoto != null) {
+            Intent result = new Intent();
+            result.setData(initiallyOpenedPhoto);
+            setResult(RESULT_OK, result);
+        }
+        super.onBackPressed();
     }
 
     private int dp(int value) {
