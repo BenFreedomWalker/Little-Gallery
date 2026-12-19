@@ -10,7 +10,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
-import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.PathInterpolator;
 import android.util.LruCache;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -116,12 +116,12 @@ public final class ImageViewerActivity extends Activity {
         boolean commit = neighbourReady && Math.abs(dx) > width * 0.28f
             && position + direction >= 0 && position + direction < photos.size();
         dragDirection = 0;
-        AccelerateDecelerateInterpolator easing = new AccelerateDecelerateInterpolator();
+        PathInterpolator easing = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
         if (commit) {
             image.animate().translationX(direction > 0 ? -width : width)
-                .setInterpolator(easing).setDuration(320).start();
+                .setInterpolator(easing).setDuration(480).start();
             neighbour.animate().translationX(0)
-                .setInterpolator(easing).setDuration(320).withEndAction(() -> {
+                .setInterpolator(easing).setDuration(480).withEndAction(() -> {
                     Bitmap next = adjacentCache.get(position + direction);
                     if (next == null && neighbour.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)
                         next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
@@ -138,9 +138,9 @@ public final class ImageViewerActivity extends Activity {
                     neighbourReady = false;
                 }).start();
         } else {
-            image.animate().translationX(0).setInterpolator(easing).setDuration(320).start();
+            image.animate().translationX(0).setInterpolator(easing).setDuration(480).start();
             neighbour.animate().translationX(direction > 0 ? width : -width)
-                .setInterpolator(easing).setDuration(320)
+                .setInterpolator(easing).setDuration(480)
                 .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; neighbourReady = false; }).start();
         }
     }
@@ -220,6 +220,7 @@ public final class ImageViewerActivity extends Activity {
         private float scale = 1f, lastX, lastY, downX, downY;
         private boolean moved;
         private boolean dragging;
+        private boolean fitted;
 
         ZoomImage(Activity activity) {
             super(activity);
@@ -252,15 +253,27 @@ public final class ImageViewerActivity extends Activity {
         void setSwipeListener(SwipeListener listener) { swipeListener = listener; }
 
         @Override public void setImageBitmap(Bitmap bitmap) {
+            fitted = false;
             super.setImageBitmap(bitmap);
-            reset();
-            // Fit before the next draw; posting this caused a raw-size flash.
+            scale = 1f;
+            matrix.reset();
+            setImageMatrix(matrix);
             fit();
+            invalidate();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            // Never render a newly loaded bitmap with the identity matrix.
+            if (fitted) super.onDraw(canvas);
         }
 
         private void fit() {
-            Bitmap bitmap = getDrawable() == null ? null : ((android.graphics.drawable.BitmapDrawable)getDrawable()).getBitmap();
-            if (bitmap == null || getWidth() == 0 || getHeight() == 0) return;
+            Bitmap bitmap = getDrawable() instanceof android.graphics.drawable.BitmapDrawable
+                ? ((android.graphics.drawable.BitmapDrawable)getDrawable()).getBitmap() : null;
+            if (bitmap == null || getWidth() == 0 || getHeight() == 0) {
+                fitted = false;
+                return;
+            }
             float factor = Math.min((float)getWidth() / bitmap.getWidth(), (float)getHeight() / bitmap.getHeight());
             float x = (getWidth() - bitmap.getWidth() * factor) / 2f;
             float y = (getHeight() - bitmap.getHeight() * factor) / 2f;
@@ -269,9 +282,11 @@ public final class ImageViewerActivity extends Activity {
             matrix.postTranslate(x, y);
             scale = 1f;
             setImageMatrix(matrix);
+            fitted = true;
+            invalidate();
         }
 
-        private void reset() { scale = 1f; matrix.reset(); setImageMatrix(matrix); }
+        private void reset() { fit(); }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             gestureDetector.onTouchEvent(event);
@@ -313,7 +328,7 @@ public final class ImageViewerActivity extends Activity {
 
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            post(this::fit);
+            fit();
         }
     }
 }
