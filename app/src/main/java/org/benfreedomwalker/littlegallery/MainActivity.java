@@ -245,6 +245,9 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh(boolean requestIfMissing) {
+        int firstVisible = grid.getFirstVisiblePosition();
+        View firstChild = grid.getChildAt(0);
+        int firstTop = firstChild == null ? 0 : firstChild.getTop();
         if (!hasPhotoAccess()) {
             photos.clear(); albums.clear(); cache.evictAll();
             adapter.notifyDataSetChanged();
@@ -282,6 +285,7 @@ public final class MainActivity extends Activity {
         albums.addAll(grouped.values());
         cache.evictAll();
         adapter.notifyDataSetChanged();
+        grid.setSelectionFromTop(Math.min(firstVisible, Math.max(0, adapter.getCount() - 1)), firstTop);
         updateToolbar();
     }
 
