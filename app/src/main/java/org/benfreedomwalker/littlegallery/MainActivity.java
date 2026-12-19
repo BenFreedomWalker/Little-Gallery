@@ -239,13 +239,6 @@ public final class MainActivity extends Activity {
         return badge;
     }
 
-    private android.graphics.drawable.Drawable createSelectionOverlay() {
-        android.graphics.drawable.GradientDrawable overlay = new android.graphics.drawable.GradientDrawable();
-        overlay.setColor(0x443b9cff);
-        overlay.setStroke(dp(3), 0xff64b5f6);
-        return overlay;
-    }
-
     private int dp(int value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
@@ -427,8 +420,11 @@ public final class MainActivity extends Activity {
             boolean isSelected = selectionMode && selected.contains(uri);
             selectionMark.setVisibility(isSelected ? View.VISIBLE : View.GONE);
             selectionMark.setText(isSelected ? "✓" : "");
-            imageFrame.setForeground(isSelected ? createSelectionOverlay() : null);
-            image.setAlpha(isSelected ? 0.68f : 1.0f);
+            imageFrame.setForeground(null);
+            imageFrame.setPadding(isSelected ? dp(3) : 0, isSelected ? dp(3) : 0,
+                isSelected ? dp(3) : 0, isSelected ? dp(3) : 0);
+            imageFrame.setBackgroundColor(isSelected ? 0xff64b5f6 : 0xff292929);
+            image.setAlpha(isSelected ? 0.58f : 1.0f);
             cell.setBackgroundColor(0xff171717);
             Bitmap cached = cache.get(key);
             if (cached != null) image.setImageBitmap(cached);
