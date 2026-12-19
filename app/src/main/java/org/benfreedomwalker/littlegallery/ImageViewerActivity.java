@@ -115,6 +115,7 @@ public final class ImageViewerActivity extends Activity {
         int direction = dx < 0 ? 1 : -1;
         boolean commit = neighbourReady && Math.abs(dx) > width * 0.28f
             && position + direction >= 0 && position + direction < photos.size();
+        dragDirection = 0;
         DecelerateInterpolator easing = new DecelerateInterpolator(1.5f);
         if (commit) {
             image.animate().translationX(direction > 0 ? -width : width)
