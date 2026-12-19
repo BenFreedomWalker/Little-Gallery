@@ -75,12 +75,27 @@ public final class ImageViewerActivity extends Activity {
     private void updateDrag(float dx) {
         if (image == null || image.getWidth() == 0 || Math.abs(dx) < 1) return;
         currentDragX = dx;
-        int direction = dx < 0 ? 1 : -1;
-        if (direction != dragDirection) {
-            dragDirection = direction;
+
+        // Keep the current neighbour while the finger jitters around the centre.
+        // Only switch sides after the drag clearly crosses a small dead zone.
+        final float directionDeadZone = dp(24);
+        int requestedDirection = dx < 0 ? 1 : -1;
+        if (dragDirection == 0) {
+            if (Math.abs(dx) < dp(12)) return;
+            dragDirection = requestedDirection;
+        } else if (requestedDirection != dragDirection) {
+            if (Math.abs(dx) < directionDeadZone) {
+                if (neighbourReady) applyDragPosition(dx, dragDirection);
+                return;
+            }
+            dragDirection = requestedDirection;
             neighbourReady = false;
             neighbour.animate().cancel();
             neighbour.setVisibility(View.INVISIBLE);
+        }
+
+        final int direction = dragDirection;
+        if (!neighbourReady) {
             int target = position + direction;
             Bitmap cached = target >= 0 && target < photos.size() ? adjacentCache.get(target) : null;
             if (cached != null) {
@@ -92,7 +107,8 @@ public final class ImageViewerActivity extends Activity {
                     Bitmap bitmap = decode(uri);
                     if (bitmap != null) adjacentCache.put(target, bitmap);
                     runOnUiThread(() -> {
-                        if (!isFinishing() && dragDirection == direction && position + direction == target && bitmap != null) {
+                        if (!isFinishing() && dragDirection == direction
+                                && position + direction == target && bitmap != null) {
                             neighbour.setImageBitmap(bitmap);
                             neighbourReady = true;
                             applyDragPosition(currentDragX, direction);
