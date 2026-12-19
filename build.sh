@@ -27,24 +27,28 @@ DEX="$BUILD/dex"
 mkdir -p "$GEN" "$CLASSES" "$DEX"
 rm -rf "$GEN"/* "$CLASSES"/* "$DEX"/*
 
-echo "[1/5] Linking manifest..."
-"$AAPT2" link -I "$PLATFORM" --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
+echo "[1/5] Compiling resources..."
+"$AAPT2" compile --dir "$ROOT/app/src/main/res" -o "$BUILD/resources.zip"
+
+echo "[2/6] Linking manifest and resources..."
+"$AAPT2" link -I "$PLATFORM" -R "$BUILD/resources.zip" \
+    --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
     --java "$GEN" --min-sdk-version 23 --target-sdk-version 35 -o "$BUILD/base.apk"
 
-echo "[2/5] Compiling Java..."
+echo "[3/6] Compiling Java..."
 find "$ROOT/app/src/main/java" -name '*.java' -print0 |
     xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d "$CLASSES"
 
-echo "[3/5] Converting to DEX..."
+echo "[4/6] Converting to DEX..."
 jar --create --file "$BUILD/classes.jar" -C "$CLASSES" .
 "$D8" --min-api 23 --lib "$PLATFORM" --output "$DEX" "$BUILD/classes.jar"
 
-echo "[4/5] Packaging and aligning..."
+echo "[5/6] Packaging and aligning..."
 cp "$BUILD/base.apk" "$BUILD/unsigned.apk"
 (cd "$DEX" && zip -q -j "$BUILD/unsigned.apk" classes.dex)
 "$ZIPALIGN" -f -p 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 
-echo "[5/5] Signing..."
+echo "[6/6] Signing..."
 if [[ ! -f "$BUILD/debug.keystore" ]]; then
     keytool -genkeypair -keystore "$BUILD/debug.keystore" -storepass android -keypass android \
         -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
