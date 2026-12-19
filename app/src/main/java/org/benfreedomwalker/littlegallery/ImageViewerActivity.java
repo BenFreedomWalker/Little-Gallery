@@ -119,7 +119,7 @@ public final class ImageViewerActivity extends Activity {
         int flingVelocity = prefs.getInt("swipe_fling_velocity", 650);
         int transitionDuration = prefs.getInt("swipe_transition_duration", 360);
         float flingThreshold = dp(flingVelocity);
-        boolean distanceCommit = Math.abs(dx) > Math.max(dp(40), width * distancePercent / 100f);
+        boolean distanceCommit = Math.abs(dx) > Math.max(dp(12), width * distancePercent / 100f);
         boolean flingCommit = Math.abs(velocityX) > flingThreshold
             && Math.signum(velocityX) == Math.signum(dx) && Math.abs(dx) > dp(24);
         boolean commit = neighbourReady && (distanceCommit || flingCommit)
