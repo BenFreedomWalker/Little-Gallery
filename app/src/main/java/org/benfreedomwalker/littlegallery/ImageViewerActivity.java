@@ -114,8 +114,12 @@ public final class ImageViewerActivity extends Activity {
     private void finishDrag(float dx, float velocityX) {
         float width = image.getWidth();
         int direction = dx < 0 ? 1 : -1;
-        float flingThreshold = dp(650);
-        boolean distanceCommit = Math.abs(dx) > Math.max(dp(40), width * 0.18f);
+        android.content.SharedPreferences prefs = getSharedPreferences("gallery_settings", MODE_PRIVATE);
+        int distancePercent = prefs.getInt("swipe_distance_percent", 18);
+        int flingVelocity = prefs.getInt("swipe_fling_velocity", 650);
+        int transitionDuration = prefs.getInt("swipe_transition_duration", 360);
+        float flingThreshold = dp(flingVelocity);
+        boolean distanceCommit = Math.abs(dx) > Math.max(dp(40), width * distancePercent / 100f);
         boolean flingCommit = Math.abs(velocityX) > flingThreshold
             && Math.signum(velocityX) == Math.signum(dx) && Math.abs(dx) > dp(24);
         boolean commit = neighbourReady && (distanceCommit || flingCommit)
@@ -124,9 +128,9 @@ public final class ImageViewerActivity extends Activity {
         PathInterpolator easing = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
         if (commit) {
             image.animate().translationX(direction > 0 ? -width : width)
-                .setInterpolator(easing).setDuration(360).start();
+                .setInterpolator(easing).setDuration(transitionDuration).start();
             neighbour.animate().translationX(0)
-                .setInterpolator(easing).setDuration(360).withEndAction(() -> {
+                .setInterpolator(easing).setDuration(transitionDuration).withEndAction(() -> {
                     Bitmap next = adjacentCache.get(position + direction);
                     if (next == null && neighbour.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)
                         next = ((android.graphics.drawable.BitmapDrawable) neighbour.getDrawable()).getBitmap();
@@ -143,9 +147,9 @@ public final class ImageViewerActivity extends Activity {
                     neighbourReady = false;
                 }).start();
         } else {
-            image.animate().translationX(0).setInterpolator(easing).setDuration(360).start();
+            image.animate().translationX(0).setInterpolator(easing).setDuration(transitionDuration).start();
             neighbour.animate().translationX(direction > 0 ? width : -width)
-                .setInterpolator(easing).setDuration(360)
+                .setInterpolator(easing).setDuration(transitionDuration)
                 .withEndAction(() -> { neighbour.setVisibility(View.INVISIBLE); dragDirection = 0; neighbourReady = false; }).start();
         }
     }
