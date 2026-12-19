@@ -182,6 +182,14 @@ public final class MainActivity extends Activity {
             .getBoolean("start_in_album_mode", false);
         updateToolbar();
         refresh(true);
+        android.content.SharedPreferences viewport = getSharedPreferences("gallery_viewport", MODE_PRIVATE);
+        final int savedPosition = viewport.getInt("first_visible", 0);
+        final int savedTop = viewport.getInt("first_top", 0);
+        grid.post(() -> {
+            if (adapter != null && adapter.getCount() > 0) {
+                grid.setSelectionFromTop(Math.min(savedPosition, adapter.getCount() - 1), savedTop);
+            }
+        });
     }
 
     private TextView action(String label) {
@@ -260,8 +268,15 @@ public final class MainActivity extends Activity {
         image.setAlpha(isSelected ? 0.58f : 1.0f);
     }
 
-    // Do not reload MediaStore when returning from the viewer; keep the GridView's
-    // existing adapter and scroll position intact.
+    @Override protected void onPause() {
+        if (grid != null && grid.getChildCount() > 0) {
+            getSharedPreferences("gallery_viewport", MODE_PRIVATE).edit()
+                .putInt("first_visible", grid.getFirstVisiblePosition())
+                .putInt("first_top", grid.getChildAt(0).getTop())
+                .apply();
+        }
+        super.onPause();
+    }
 
     @Override protected void onDestroy() {
         super.onDestroy();
